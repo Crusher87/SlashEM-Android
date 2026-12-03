@@ -15,6 +15,7 @@ def merged = layout.buildDirectory.dir('ff-upstream').get().asFile
 // Upstream files replaced by a patched copy in overlay/.
 def replaced = [
   'com/tbd/forkfront/NHW_Map.java',
+  'com/tbd/forkfront/CmdPanelLayout.java',
   'xml/preferences.xml',
 ]
 

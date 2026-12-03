@@ -32,6 +32,13 @@
 			android:key="dioramaFilters"/>
 
 		<CheckBoxPreference
+			android:title="Hide command bar in diorama view"
+			android:summary="Hold a square for the action wheel instead. The keyboard and settings buttons are on the right."
+			android:persistent="true"
+			android:defaultValue="true"
+			android:key="dioramaHidePanels"/>
+
+		<CheckBoxPreference
 			android:title="Fullscreen"
 			android:summary="Enable fullscreen mode"
 			android:persistent="true"

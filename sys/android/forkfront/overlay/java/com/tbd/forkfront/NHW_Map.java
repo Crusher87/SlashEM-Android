@@ -1,6 +1,8 @@
 package com.tbd.forkfront;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -11,6 +13,8 @@ import android.graphics.Paint.Align;
 import android.graphics.Paint.FontMetrics;
 import android.graphics.Paint.Style;
 import android.os.CountDownTimer;
+import android.os.Handler;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.text.TextPaint;
 import android.view.KeyEvent;
@@ -123,6 +127,9 @@ public class NHW_Map implements NH_Window, DioramaView.Listener
 	// Diorama
 	private DioramaView mDiorama;
 	private boolean mDioramaPref = true;
+	private boolean mDioramaHidePanels = true;
+	private char mPendingDir;
+	private long mPendingDirUntil;
 
 	// ____________________________________________________________________________________
 	public NHW_Map(Activity context, Tileset tileset, NHW_Status status, NH_State nhState, ByteDecoder decoder)
@@ -177,6 +184,7 @@ public class NHW_Map implements NH_Window, DioramaView.Listener
 		mDiorama.setPlayer(mPlayerPos.x, mPlayerPos.y);
 		SharedPreferences dprefs = PreferenceManager.getDefaultSharedPreferences(context);
 		mDioramaPref = dprefs.getBoolean("diorama", true);
+		mDioramaHidePanels = dprefs.getBoolean("dioramaHidePanels", true);
 		mDiorama.setFilters(dprefs.getBoolean("dioramaFilters", true));
 		if(mIsVisible)
 			show(mIsBlocking);
@@ -203,6 +211,175 @@ public class NHW_Map implements NH_Window, DioramaView.Listener
 			return;
 		boolean on = mIsVisible && mDioramaPref && !isTTY();
 		mDiorama.setVisible(on);
+		// The action wheel replaces the command bar, unless the player wants it back.
+		View panels = mContext.findViewById(R.id.cmdPanelLayout1);
+		if(panels instanceof CmdPanelLayout)
+			((CmdPanelLayout)panels).setSuppressed(on && mDioramaHidePanels);
+	}
+
+	// ____________________________________________________________________________________
+	// Diorama: buttons for what the hidden command bar used to offer.
+	@Override
+	public void onDioramaUi(String name)
+	{
+		if("keyboard".equals(name))
+			mNHState.showKeyboard();
+		else if("menu".equals(name))
+			mNHState.startPreferences();
+	}
+
+	// ____________________________________________________________________________________
+	// Diorama: run an action from the action wheel on square (tileX, tileY). The keys use
+	// the command panel's syntax plus {d} {D} {p} {t} {go} {n10}; see assets/diorama/radial.js.
+	@Override
+	public void onDioramaAction(int tileX, int tileY, String keys)
+	{
+		mPendingDir = 0;
+		if(mIsBlocking || keys == null)
+			return;
+		final ArrayList<Object> steps = parseAction(keys, clamp(tileX, 0, TileCols - 1), clamp(tileY, 0, TileRows - 1));
+		if(steps.isEmpty())
+			return;
+		final Handler handler = mNHState.getHandler();
+		handler.post(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				Object step = steps.remove(0);
+				if(step instanceof Point)
+				{
+					Point p = (Point)step;
+					mNHState.sendPosCmd(p.x, p.y);
+				}
+				else if(step instanceof Character)
+				{
+					startPendingDir((Character)step);
+				}
+				else
+				{
+					KeyStep k = (KeyStep)step;
+					mNHState.handleKeyDown(k.ch, Input.nhKeyFromMod(k.ch, k.mod), Input.toKeyCode(k.ch), k.mod, 0, true);
+				}
+				if(!steps.isEmpty())
+				{
+					mNHState.waitReady();
+					handler.post(this);
+				}
+			}
+		});
+	}
+
+	private static class KeyStep
+	{
+		final char ch;
+		final EnumSet<Input.Modifier> mod;
+
+		KeyStep(char ch, EnumSet<Input.Modifier> mod)
+		{
+			this.ch = ch;
+			this.mod = mod;
+		}
+	}
+
+	private ArrayList<Object> parseAction(String s, int tx, int ty)
+	{
+		ArrayList<Object> out = new ArrayList<Object>();
+		int dx = tx - mPlayerPos.x, dy = ty - mPlayerPos.y;
+		boolean here = dx == 0 && dy == 0;
+		boolean adjacent = !here && Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+		char dir = dirTowards(dx, dy);
+		for(int i = 0; i < s.length(); i++)
+		{
+			char ch = s.charAt(i);
+			if(ch == '{')
+			{
+				int end = s.indexOf('}', i);
+				if(end > i)
+				{
+					String tok = s.substring(i + 1, end);
+					i = end;
+					if(tok.equals("d"))
+						out.add(new KeyStep(dir, Input.modifiers()));
+					else if(tok.equals("D"))
+					{
+						if(!here)
+							out.add(Character.valueOf(dir));
+					}
+					else if(tok.equals("p"))
+						out.add(new Point(tx, ty));
+					else if(tok.equals("t"))
+					{
+						if(!here)
+							out.add(new Point(tx, ty));
+					}
+					else if(tok.equals("go"))
+					{
+						if(adjacent)
+							out.add(new KeyStep(dir, Input.modifiers()));
+						else if(!here)
+							out.add(new Point(tx, ty));
+					}
+					else if(tok.startsWith("n"))
+					{
+						String count = (mNHState.isNumPadOn() ? "n" : "") + tok.substring(1);
+						for(int c = 0; c < count.length(); c++)
+							out.add(new KeyStep(count.charAt(c), Input.modifiers()));
+					}
+					continue;
+				}
+			}
+			EnumSet<Input.Modifier> mod = Input.modifiers();
+			if(ch == '^' && i + 1 < s.length() && s.charAt(i + 1) != ' ')
+			{
+				mod.add(Input.Modifier.Control);
+				ch = s.charAt(++i);
+			}
+			else if(ch == 'M' && i + 2 < s.length() && s.charAt(i + 1) == '-' && s.charAt(i + 2) != ' ')
+			{
+				mod.add(Input.Modifier.Meta);
+				ch = s.charAt(i + 2);
+				i += 2;
+			}
+			else if(ch == '\\' && i + 1 < s.length())
+			{
+				char n = s.charAt(i + 1);
+				if(n == 'n') { ch = '\n'; i++; }
+				else if(n == 'e') { ch = '\033'; i++; }
+			}
+			out.add(new KeyStep(ch, mod));
+		}
+		return out;
+	}
+
+	// Fire, throw and zap ask for an item before the direction: answer the direction
+	// question when it comes, if it comes within a few seconds.
+	private void startPendingDir(char dir)
+	{
+		mPendingDir = dir;
+		mPendingDirUntil = SystemClock.uptimeMillis() + 15000;
+		mUI.postDelayed(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				if(mPendingDir == 0)
+					return;
+				if(SystemClock.uptimeMillis() > mPendingDirUntil)
+				{
+					mPendingDir = 0;
+					return;
+				}
+				if(mNHState.expectsDirection())
+				{
+					char d = mPendingDir;
+					mPendingDir = 0;
+					mNHState.sendDirKeyCmd(d);
+					return;
+				}
+				mUI.postDelayed(this, 100);
+			}
+		}, 100);
 	}
 
 	// ____________________________________________________________________________________
@@ -210,6 +387,7 @@ public class NHW_Map implements NH_Window, DioramaView.Listener
 	@Override
 	public void onDioramaTap(int tileX, int tileY, boolean bLongClick)
 	{
+		mPendingDir = 0;
 		if(mIsBlocking)
 		{
 			if(!bLongClick)
@@ -483,6 +661,7 @@ public class NHW_Map implements NH_Window, DioramaView.Listener
 	public void preferencesUpdated(SharedPreferences prefs) {
 		// Diorama
 		mDioramaPref = prefs.getBoolean("diorama", true);
+		mDioramaHidePanels = prefs.getBoolean("dioramaHidePanels", true);
 		if(mDiorama != null)
 			mDiorama.setFilters(prefs.getBoolean("dioramaFilters", true));
 		updateDiorama();

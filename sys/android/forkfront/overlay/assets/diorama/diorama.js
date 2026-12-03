@@ -12,9 +12,10 @@
 //   D.state(px, py, cx, cy, cursorOn, filtersOn)
 // and this page calls Android.tap(x, y, longPress) and Android.ready().
 import * as THREE from './three.module.min.js';
+import { initRadial } from './radial.js';
 
 const COLS = 80, ROWS = 21, N = COLS * ROWS;
-const Bridge = window.Android || { ready() {}, tap(x, y, l) { console.log('tap', x, y, l); }, log(m) { console.log(m); } };
+const Bridge = window.Android || { ready() {}, tap(x, y, l) { console.log('tap', x, y, l); }, action(x, y, k) { console.log('action', x, y, k); }, ui(n) { console.log('ui', n); }, log(m) { console.log(m); } };
 
 // ---------- tiles ----------
 // Tile numbers follow win/share: monsters, then objects, then the map symbols ("other").
@@ -533,6 +534,9 @@ function placeCamera() {
 const clampZ = z => Math.max(2.6, Math.min(14, z));
 function remember() { try { localStorage.setItem('yaw', String(view.yawT)); localStorage.setItem('zoom', String(view.zoomT)); } catch (e) {} }
 
+// ---------- the action wheel ----------
+const wheel = initRadial({ terrain, objAt, monAt, special, player: () => player, kindOf, COLS, ROWS, bridge: Bridge });
+
 // ---------- input ----------
 const ptrs = new Map(); let drag = null, pinch = null, pressTimer = null;
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
@@ -552,13 +556,14 @@ canvas.addEventListener('pointerdown', e => {
   if (ptrs.size === 1) {
     drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, long: false };
     clearTimeout(pressTimer);
-    pressTimer = setTimeout(() => { if (drag && !drag.moved && ptrs.size === 1) { drag.long = true; sendTap(drag.sx, drag.sy, true); } }, 450);
+    pressTimer = setTimeout(() => { if (drag && !drag.moved && ptrs.size === 1) { const c = pickCell(drag.sx, drag.sy); if (!c) return; drag.long = true; tapRing.position.set(wx(c[0]), .03, wz(c[1])); tapFade = 1; if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {} wheel.open(c[0], c[1], drag.sx, drag.sy, true); } }, 420);
   }
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: view.zoomT }; drag = null; clearTimeout(pressTimer); }
 });
 canvas.addEventListener('pointermove', e => {
   if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); view.zoomT = view.zoom = clampZ(pinch.z * pinch.d / Math.max(20, d)); return; }
+  if (drag && drag.long) { wheel.track(e.clientX, e.clientY, false); return; }
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 10) { drag.moved = true; clearTimeout(pressTimer); }
   if (drag.moved) {
@@ -571,7 +576,8 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   clearTimeout(pressTimer);
-  if (drag && !drag.moved && !drag.long && ptrs.size === 1) sendTap(e.clientX, e.clientY, false);
+  if (drag && drag.long) wheel.track(e.clientX, e.clientY, true);
+  else if (drag && !drag.moved && ptrs.size === 1) sendTap(e.clientX, e.clientY, false);
   ptrs.delete(e.pointerId); if (ptrs.size < 2) { if (pinch) remember(); pinch = null; } if (ptrs.size === 0) drag = null;
 });
 canvas.addEventListener('pointercancel', e => { clearTimeout(pressTimer); ptrs.delete(e.pointerId); drag = null; pinch = null; });
@@ -582,6 +588,8 @@ btn('zOut', () => { view.zoomT = clampZ(view.zoomT * 1.25); remember(); });
 btn('rotL', () => { view.yawT += Math.PI / 2; remember(); });
 btn('rotR', () => { view.yawT -= Math.PI / 2; remember(); });
 btn('home', () => { view.follow = true; });
+btn('kbd', () => Bridge.ui('keyboard'));
+btn('menu', () => Bridge.ui('menu'));
 
 // ---------- game feed ----------
 window.D = {

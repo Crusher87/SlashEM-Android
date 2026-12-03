@@ -27,6 +27,10 @@ public class DioramaView
 	public interface Listener
 	{
 		void onDioramaTap(int x, int y, boolean bLongPress);
+
+		void onDioramaAction(int x, int y, String keys);
+
+		void onDioramaUi(String name);
 	}
 
 	private static final String HOST = "appassets.androidplatform.net";
@@ -274,6 +278,32 @@ public class DioramaView
 				public void run()
 				{
 					mListener.onDioramaTap(x, y, bLongPress);
+				}
+			});
+		}
+
+		@JavascriptInterface
+		public void action(final int x, final int y, final String keys)
+		{
+			mWeb.post(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					mListener.onDioramaAction(x, y, keys);
+				}
+			});
+		}
+
+		@JavascriptInterface
+		public void ui(final String name)
+		{
+			mWeb.post(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					mListener.onDioramaUi(name);
 				}
 			});
 		}
