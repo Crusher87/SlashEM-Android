@@ -1,11 +1,35 @@
-// Builds the ForkFront front end from the unmodified upstream sources in the
-// ForkFront-Android submodule. Only the build script and manifest live here,
-// so the submodule can be updated without merging build changes.
+// Builds the ForkFront front end from the upstream sources in the
+// ForkFront-Android submodule. Only the build script, the manifest and a small
+// overlay live here, so the submodule can be updated without merging changes.
+//
+// The overlay (overlay/) adds the diorama map view. Files in the overlay with
+// the same path as an upstream file replace it: upstream files are copied to
+// build/ff-upstream without the replaced ones, and both trees are compiled.
 plugins {
   id 'com.android.library'
 }
 
 def upstream = '../ForkFront-Android/lib'
+def merged = layout.buildDirectory.dir('ff-upstream').get().asFile
+
+// Upstream files replaced by a patched copy in overlay/.
+def replaced = [
+  'com/tbd/forkfront/NHW_Map.java',
+  'com/tbd/forkfront/CmdPanelLayout.java',
+  'xml/preferences.xml',
+]
+
+def syncUpstream = tasks.register('syncUpstream', Sync) {
+  from("$upstream/src") {
+    exclude replaced
+    into 'java'
+  }
+  from("$upstream/res") {
+    exclude replaced
+    into 'res'
+  }
+  into merged
+}
 
 android {
   namespace 'com.tbd.forkfront'
@@ -27,10 +51,15 @@ android {
   sourceSets {
     main {
       manifest.srcFile 'AndroidManifest.xml'
-      java.srcDirs = ["$upstream/src"]
-      res.srcDirs = ["$upstream/res"]
+      java.srcDirs = ["$merged/java", 'overlay/java']
+      res.srcDirs = ["$merged/res", 'overlay/res']
+      assets.srcDirs = ['overlay/assets']
     }
   }
+}
+
+tasks.named('preBuild') {
+  dependsOn syncUpstream
 }
 
 dependencies {
