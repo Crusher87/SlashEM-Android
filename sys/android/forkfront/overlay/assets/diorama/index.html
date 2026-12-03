@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Diorama</title>
+<style>
+html, body { margin: 0; height: 100%; background: #05060b; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+#tools { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; }
+#tools button { width: 40px; height: 40px; font: 18px/1 sans-serif; color: #eadcc3; background: rgba(16, 14, 20, .72); border: 2px solid #8a6a3c; border-radius: 4px; padding: 0; }
+#tools button:active { background: #4a3417; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="tools">
+  <button id="rotL" aria-label="Rotate left">&#8634;</button>
+  <button id="rotR" aria-label="Rotate right">&#8635;</button>
+  <button id="zIn" aria-label="Zoom in">+</button>
+  <button id="zOut" aria-label="Zoom out">&minus;</button>
+  <button id="home" aria-label="Back to the player">&#9678;</button>
+</div>
+<script type="module" src="diorama.js"></script>
+</body>
+</html>
