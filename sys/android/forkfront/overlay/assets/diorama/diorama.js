@@ -512,7 +512,7 @@ function resize() {
   if (fxOn) {
     const ih = Math.round(Math.min(560, Math.max(300, cssH * .62))), iw = Math.max(1, Math.round(ih * cssW / cssH));
     renderer.setSize(iw, ih, false);
-    if (!rt) rt = new THREE.WebGLRenderTarget(iw, ih, { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+    if (!rt) rt = new THREE.WebGLRenderTarget(iw, ih, { type: (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')) ? THREE.HalfFloatType : THREE.UnsignedByteType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
     rt.setSize(iw, ih); post.uniforms.uRes.value.set(iw, ih); pMat.uniforms.uScale.value = ih / 420;
     canvas.style.imageRendering = 'pixelated';
   } else {
